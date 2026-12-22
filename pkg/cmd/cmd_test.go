@@ -17,6 +17,9 @@ func TestParseFlags(t *testing.T) {
 		"-mac", "aa-bb-cc-dd-ee-ff",
 		"-delay", "2s",
 		"-timeout", "8s",
+		"-wait-idle", "5s",
+		"-idle-timeout", "3m",
+		"-ignore-not-found",
 		"-debug",
 		"-list",
 	})
@@ -34,6 +37,9 @@ func TestParseFlags(t *testing.T) {
 	}
 	if opts.reconnectDelay != 2*time.Second || opts.connectTimeout != 8*time.Second {
 		t.Errorf("durations = (%v, %v), want (2s, 8s)", opts.reconnectDelay, opts.connectTimeout)
+	}
+	if opts.waitIdle != 5*time.Second || opts.idleTimeout != 3*time.Minute || !opts.ignoreNotFound {
+		t.Errorf("idle opts = (%v, %v, %v), want (5s, 3m, true)", opts.waitIdle, opts.idleTimeout, opts.ignoreNotFound)
 	}
 	if !opts.debug || !opts.listAll {
 		t.Errorf("debug=%v listAll=%v, want both true", opts.debug, opts.listAll)

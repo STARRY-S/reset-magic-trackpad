@@ -42,6 +42,25 @@ func MatchDevice(vendor, product gousb.ID, opts Options) bool {
 	return ok
 }
 
+// HasMatchingDevice reports whether at least one matching Apple Magic Trackpad is connected via USB.
+// Devices are only inspected, not opened.
+func HasMatchingDevice(opts Options) (bool, error) {
+	ctx := gousb.NewContext()
+	defer closeContext(ctx)
+
+	found := false
+	_, err := ctx.OpenDevices(func(desc *gousb.DeviceDesc) bool {
+		if MatchDevice(desc.Vendor, desc.Product, opts) {
+			found = true
+		}
+		return false
+	})
+	if err != nil {
+		return false, fmt.Errorf("failed to enumerate USB devices: %w", err)
+	}
+	return found, nil
+}
+
 // Reset sends a hardware-level USB reset signal to all matching Apple Magic Trackpad devices.
 func Reset(opts Options) error {
 	ctx := gousb.NewContext()

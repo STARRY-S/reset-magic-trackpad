@@ -24,6 +24,8 @@ const (
 	modeUSB       = "usb"
 	modeBluetooth = "bluetooth"
 	modeAll       = "all"
+
+	defaultIdleTimeout = 10 * time.Minute
 )
 
 type options struct {
@@ -35,6 +37,9 @@ type options struct {
 	mac            string
 	reconnectDelay time.Duration
 	connectTimeout time.Duration
+	waitIdle       time.Duration
+	idleTimeout    time.Duration
+	ignoreNotFound bool
 }
 
 // Execute parses CLI flags, runs the requested operation, and returns an exit code.
@@ -76,6 +81,9 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&opts.mac, "mac", "", "Override Bluetooth MAC address (falls back to TRACKPAD_MAC env var or auto-detection)")
 	fs.DurationVar(&opts.reconnectDelay, "delay", bluetooth.DefaultReconnectDelay, "Wait duration between Bluetooth disconnect and reconnect")
 	fs.DurationVar(&opts.connectTimeout, "timeout", bluetooth.DefaultConnectTimeout, "Timeout waiting for Bluetooth trackpad reconnection")
+	fs.DurationVar(&opts.waitIdle, "wait-idle", 0, "Wait until keyboard/mouse/trackpad input has been idle for this duration before resetting (e.g. 5s)")
+	fs.DurationVar(&opts.idleTimeout, "idle-timeout", defaultIdleTimeout, "Maximum time to wait for system idle when -wait-idle is set")
+	fs.BoolVar(&opts.ignoreNotFound, "ignore-not-found", false, "Exit 0 without error when no USB trackpad is connected in -mode usb")
 
 	if err := fs.Parse(args); err != nil {
 		return opts, err
@@ -135,16 +143,44 @@ func run(ctx context.Context, opts options) error {
 
 	switch opts.mode {
 	case modeUSB:
+		if opts.waitIdle > 0 {
+			found, err := usb.HasMatchingDevice(usbOpts)
+			if err != nil {
+				return err
+			}
+			if !found {
+				if opts.ignoreNotFound {
+					logrus.Debug("No USB trackpad found; skipping")
+					return nil
+				}
+				return fmt.Errorf("%w; check the cable connection or run with -list", usb.ErrNoDeviceFound)
+			}
+		}
+
+		if ok, err := waitIfConfigured(ctx, opts); err != nil || !ok {
+			return err
+		}
+
 		err := usb.Reset(usbOpts)
 		if errors.Is(err, usb.ErrNoDeviceFound) {
+			if opts.ignoreNotFound {
+				logrus.Debug("No USB trackpad found; skipping")
+				return nil
+			}
 			return fmt.Errorf("%w; check the cable connection or run with -list", err)
 		}
 		return err
 
 	case modeBluetooth:
+		if ok, err := waitIfConfigured(ctx, opts); err != nil || !ok {
+			return err
+		}
 		return bluetooth.Reset(ctx, btOpts)
 
 	case modeAuto:
+		if ok, err := waitIfConfigured(ctx, opts); err != nil || !ok {
+			return err
+		}
 		err := usb.Reset(usbOpts)
 		if err == nil {
 			return nil
@@ -160,11 +196,29 @@ func run(ctx context.Context, opts options) error {
 		return nil
 
 	case modeAll:
+		if ok, err := waitIfConfigured(ctx, opts); err != nil || !ok {
+			return err
+		}
 		return runFullReset(ctx, usbOpts, btOpts)
 
 	default:
 		return fmt.Errorf("unsupported mode: %s", opts.mode)
 	}
+}
+
+func waitIfConfigured(ctx context.Context, opts options) (bool, error) {
+	if opts.waitIdle <= 0 {
+		return true, nil
+	}
+	idle, err := util.WaitForIdle(ctx, opts.waitIdle, opts.idleTimeout)
+	if err != nil {
+		return false, err
+	}
+	if !idle {
+		logrus.Infof("System remained active for %s; skipping reset", opts.idleTimeout)
+		return false, nil
+	}
+	return true, nil
 }
 
 func runFullReset(ctx context.Context, usbOpts usb.Options, btOpts bluetooth.Options) error {

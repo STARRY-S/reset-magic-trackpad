@@ -36,6 +36,12 @@ make build
 
 # Install reset-magic-trackpad to GOBIN (defaults to $(go env GOPATH)/bin)
 make install
+
+# Install and load macOS launchd agent (USB reset every 3h when input is idle)
+make install-agent
+
+# Unload and remove macOS launchd agent
+make uninstall-agent
 ```
 
 ## Usage
@@ -64,8 +70,29 @@ make install
 # Override Bluetooth MAC address (or set TRACKPAD_MAC env var)
 ./reset-magic-trackpad -mode bt -mac xx-xx-xx-xx-xx-xx
 
+# Wait until keyboard/mouse/trackpad has been idle for 5s before resetting USB
+./reset-magic-trackpad -mode usb -wait-idle 5s -idle-timeout 10m -ignore-not-found
+
 # Enable debug logging (also supported via DEBUG=1)
 ./reset-magic-trackpad -debug
+```
+
+## Scheduled USB Reset (macOS launchd)
+
+To prevent USB latency from building up over long sessions, you can install a native macOS `launchd` LaunchAgent that runs `-mode usb` every 3 hours and waits until input is idle before resetting:
+
+```bash
+# Install with defaults (every 3h / 10800s, waits for 5s idle, up to 10m timeout)
+make install-agent
+
+# Or customize interval and idle settings
+INTERVAL_SECONDS=7200 MIN_IDLE=10s make install-agent
+
+# View logs
+tail -f ~/Library/Logs/reset-magic-trackpad.log
+
+# Uninstall
+make uninstall-agent
 ```
 
 ## Project Layout
@@ -83,6 +110,8 @@ make install
 └── scripts/
     ├── build.sh                     # Build script
     ├── install.sh                   # Install script (go install to GOBIN)
+    ├── install-launchd.sh           # Install macOS launchd LaunchAgent (every 3h when idle)
+    ├── uninstall-launchd.sh         # Remove macOS launchd LaunchAgent
     ├── test.sh                      # Unit test script
     ├── verify.sh                    # Format, module, and lint verification script
     └── reset-bluetooth-trackpad.sh  # Standalone Bluetooth reconnect shell script
