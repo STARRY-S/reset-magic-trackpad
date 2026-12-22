@@ -12,7 +12,7 @@ func InitLogger(debug bool) {
 	logrus.SetOutput(os.Stdout)
 	logrus.SetFormatter(&logrus.TextFormatter{
 		FullTimestamp:   true,
-		TimestampFormat: "15:04:05",
+		TimestampFormat: "2006-01-02 15:04:05",
 	})
 	if debug {
 		logrus.SetLevel(logrus.DebugLevel)
