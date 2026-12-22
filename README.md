@@ -1,4 +1,4 @@
-# Reset MacBook Magic Trackpad
+## Re-connect Apple Magic Trackpad
 
 A lightweight Go CLI utility to reset Apple Magic Trackpads on macOS over either **USB** or **Bluetooth**.
 
@@ -33,6 +33,9 @@ make test
 
 # Build the reset-magic-trackpad binary
 make build
+
+# Install reset-magic-trackpad to GOBIN (defaults to $(go env GOPATH)/bin)
+make install
 ```
 
 ## Usage
@@ -79,6 +82,7 @@ make build
 │   └── util/                        # Shared logging and parsing helpers
 └── scripts/
     ├── build.sh                     # Build script
+    ├── install.sh                   # Install script (go install to GOBIN)
     ├── test.sh                      # Unit test script
     ├── verify.sh                    # Format, module, and lint verification script
     └── reset-bluetooth-trackpad.sh  # Standalone Bluetooth reconnect shell script

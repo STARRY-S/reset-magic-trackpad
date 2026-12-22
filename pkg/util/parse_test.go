@@ -45,6 +45,13 @@ func TestIsTrackpadName(t *testing.T) {
 		{name: "Alice's trackpad", want: true},
 		{name: "Tom's trackpad", want: true},
 		{name: "妙控板", want: true},
+		{name: "巧控板", want: true},
+		{name: "精妙觸控板", want: true},
+		{name: "Magic トラックパッド", want: true},
+		{name: "매직 트랙패드", want: true},
+		{name: "Трекпад", want: true},
+		{name: "Pavé tactile", want: true},
+		{name: "Panel táctil", want: true},
 		{name: "AirPods Pro", want: false},
 		{name: "Magic Keyboard", want: false},
 	}

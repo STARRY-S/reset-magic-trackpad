@@ -1,9 +1,12 @@
 .DEFAULT_GOAL := help
 
-.PHONY: build test verify help
+.PHONY: build install test verify help
 
 build: ## Build the reset-magic-trackpad binary
 	@./scripts/build.sh
+
+install: ## Install reset-magic-trackpad to GOBIN
+	@./scripts/install.sh
 
 test: ## Run Go unit tests with race detector
 	@./scripts/test.sh

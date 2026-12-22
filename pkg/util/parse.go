@@ -19,8 +19,29 @@ func ParseUint16(raw string) (uint16, error) {
 	return uint16(v), nil
 }
 
-// IsTrackpadName reports whether a Bluetooth device name looks like an Apple Magic Trackpad.
+var trackpadNameKeywords = []string{
+	"trackpad",     // English and most Latin-script locales (Magic Trackpad)
+	"妙控板",          // Simplified Chinese (China)
+	"触控板",          // Simplified Chinese (generic)
+	"巧控板",          // Traditional Chinese (Taiwan)
+	"觸控板",          // Traditional Chinese (Hong Kong / generic)
+	"トラックパッド",      // Japanese
+	"트랙패드",         // Korean
+	"трекпад",      // Russian
+	"pavé tactile", // French
+	"panel táctil", // Spanish
+	"แทร็คแพด",     // Thai
+	"لوحة التعقب",  // Arabic
+}
+
+// IsTrackpadName reports whether a Bluetooth device name looks like an Apple Magic Trackpad
+// across English and localized macOS device names.
 func IsTrackpadName(name string) bool {
 	lower := strings.ToLower(name)
-	return strings.Contains(lower, "trackpad") || strings.Contains(name, "妙控板")
+	for _, kw := range trackpadNameKeywords {
+		if strings.Contains(lower, kw) {
+			return true
+		}
+	}
+	return false
 }

@@ -38,7 +38,7 @@ find_trackpad_mac() {
       conn = ($0 ~ /true/) ? 1 : 0
     }
     /}/ {
-      if (addr != "" && (tolower(name) ~ /trackpad/ || name ~ /妙控板/)) {
+      if (addr != "" && (tolower(name) ~ /trackpad|pavé tactile|panel táctil/ || name ~ /妙控板|触控板|巧控板|觸控板|トラックパッド|트랙패드|трекпад|Трекпад|แทร็คแพด|لوحة التعقب/)) {
         if (conn == 1) {
           print addr
           found = 1
