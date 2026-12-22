@@ -1,59 +1,89 @@
 # Reset MacBook Magic Trackpad
 
-A lightweight CLI utility to reset USB-connected Apple Magic Trackpads on macOS, plus a companion script for Bluetooth-connected Magic Trackpads.
+A lightweight Go CLI utility to reset Apple Magic Trackpads on macOS over either **USB** or **Bluetooth**.
 
 ## Background
 
-When an Apple Magic Trackpad remains connected to a Mac for an extended period, it can gradually suffer from input latency or become sluggish. Physically unplugging and reconnecting the cable (or toggling Bluetooth) restores normal responsiveness.
+When an Apple Magic Trackpad remains connected to a Mac for an extended period, it can gradually suffer from input latency or become sluggish. Physically unplugging and reconnecting the cable (or reconnecting Bluetooth) restores normal responsiveness.
 
-- **USB mode (`reset-trackpad`)**: Sends a hardware-level USB reset signal (`libusb_reset_device`) directly to the trackpad so macOS re-enumerates the device without unplugging the cable.
-- **Bluetooth mode (`reset-bluetooth-trackpad.sh`)**: Disconnects and reconnects the paired Magic Trackpad using `blueutil`.
+- **All mode (default, `-mode all` / `-mode full`)**: Resets USB first, then resets Bluetooth if a Bluetooth trackpad is connected (safely skipping Bluetooth reconnect when the trackpad is currently in USB wired mode).
+- **Auto mode (`-mode auto`)**: Resets a USB-connected Magic Trackpad first; only falls back to Bluetooth if no USB trackpad is plugged in.
+- **USB mode**: Sends a hardware-level USB reset signal (`libusb_reset_device`) directly to the trackpad so macOS re-enumerates it without unplugging the cable.
+- **Bluetooth mode**: Shells out to `blueutil` to disconnect, wait briefly, reconnect, and verify connection status.
 
 ## Prerequisites
 
 * macOS
-* For USB reset:
-  * `libusb` (`brew install libusb`)
-  * Go 1.21 or higher
-* For Bluetooth reset:
-  * `blueutil` (`brew install blueutil`)
+* Go 1.21 or higher
+* `libusb` (`brew install libusb`) for USB reset
+* `blueutil` (`brew install blueutil`) for Bluetooth reset
+* `golangci-lint` (`brew install golangci-lint`) for local lint verification (`make verify`)
+
+## Development
+
+```bash
+# Show available Make targets
+make help
+
+# Run formatting, module verification, and golangci-lint
+make verify
+
+# Run unit tests with race detector
+make test
+
+# Build the reset-magic-trackpad binary
+make build
+```
 
 ## Usage
 
-### USB Reset
-
-Build and run:
-
 ```bash
-go build -o reset-trackpad .
-./reset-trackpad
-```
+# Default (all/full mode): reset USB and also reset Bluetooth if connected
+./reset-magic-trackpad
 
-Options:
+# Auto mode: try USB first, only fall back to Bluetooth if no USB trackpad is found
+./reset-magic-trackpad -mode auto
 
-```bash
-# List all connected Apple USB devices and their Product IDs
-./reset-trackpad -list
+# Force USB mode only
+./reset-magic-trackpad -mode usb
 
-# Override the target USB Product ID (defaults to known Magic Trackpad PIDs: 0x0324, 0x0265)
-./reset-trackpad -pid 0x0324
+# Force Bluetooth mode only (auto-detects paired Magic Trackpad)
+./reset-magic-trackpad -mode bluetooth
+# or short alias
+./reset-magic-trackpad -mode bt
+
+# List detected Apple USB devices and paired Bluetooth Magic Trackpads
+./reset-magic-trackpad -list
+
+# Override USB Product ID (defaults to known Magic Trackpad PIDs: 0x0324, 0x0265)
+./reset-magic-trackpad -mode usb -pid 0x0324
+
+# Override Bluetooth MAC address (or set TRACKPAD_MAC env var)
+./reset-magic-trackpad -mode bt -mac xx-xx-xx-xx-xx-xx
 
 # Enable debug logging (also supported via DEBUG=1)
-./reset-trackpad -debug
+./reset-magic-trackpad -debug
 ```
 
-### Bluetooth Reset
+## Project Layout
 
-```bash
-# Auto-detect the paired Magic Trackpad and reconnect
-./reset-bluetooth-trackpad.sh
-
-# Or specify the Bluetooth MAC address explicitly
-TRACKPAD_MAC="xx-xx-xx-xx-xx-xx" ./reset-bluetooth-trackpad.sh
-# or
-./reset-bluetooth-trackpad.sh xx-xx-xx-xx-xx-xx
+```text
+.
+├── main.go                          # Entry point calling pkg/cmd
+├── Makefile                         # Common build/test/verify/help targets
+├── .golangci.yml                    # golangci-lint v2 configuration
+├── pkg/
+│   ├── cmd/                         # CLI flags and mode orchestration
+│   ├── usb/                         # USB reset and Apple device enumeration (gousb/libusb)
+│   ├── bluetooth/                   # Bluetooth reconnect via blueutil (os/exec)
+│   └── util/                        # Shared logging and parsing helpers
+└── scripts/
+    ├── build.sh                     # Build script
+    ├── test.sh                      # Unit test script
+    ├── verify.sh                    # Format, module, and lint verification script
+    └── reset-bluetooth-trackpad.sh  # Standalone Bluetooth reconnect shell script
 ```
 
 ## License
 
-MIT
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
