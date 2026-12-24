@@ -1,120 +1,175 @@
-## Re-connect Apple Magic Trackpad
+## Reset Apple Magic Trackpad
 
-A lightweight Go CLI utility to reset Apple Magic Trackpads on macOS over either **USB** or **Bluetooth**.
+[![Go CI](https://github.com/STARRY-S/reset-magic-trackpad/actions/workflows/ci.yml/badge.svg)](https://github.com/STARRY-S/reset-magic-trackpad/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/STARRY-S/reset-magic-trackpad)](https://github.com/STARRY-S/reset-magic-trackpad/releases)
+[![License: MIT](https://img.shields.io/github/license/STARRY-S/reset-magic-trackpad)](LICENSE)
 
-## Background
+Fix Apple Magic Trackpad USB and Bluetooth input lag on macOS without physically unplugging the cable.
 
-When an Apple Magic Trackpad remains connected to a Mac for an extended period, it can gradually suffer from input latency or become sluggish. Physically unplugging and reconnecting the cable (or reconnecting Bluetooth) restores normal responsiveness.
+When an Apple Magic Trackpad stays connected to a Mac for hours or days, pointer movement can gradually become sluggish or stuttery. This tool triggers the USB reset (or Bluetooth reconnect), and can run automatically in the background only while your hands are off the trackpad.
 
-- **All mode (default, `-mode all` / `-mode full`)**: Resets USB first, then resets Bluetooth if a Bluetooth trackpad is connected (safely skipping Bluetooth reconnect when the trackpad is currently in USB wired mode).
-- **Auto mode (`-mode auto`)**: Resets a USB-connected Magic Trackpad first; only falls back to Bluetooth if no USB trackpad is plugged in.
-- **USB mode**: Sends a hardware-level USB reset signal (`libusb_reset_device`) directly to the trackpad so macOS re-enumerates it without unplugging the cable.
-- **Bluetooth mode**: Shells out to `blueutil` to disconnect, wait briefly, reconnect, and verify connection status.
+## Quick Start
 
-## Prerequisites
-
-* macOS
-* Go 1.21 or higher
-* `libusb` (`brew install libusb`) for USB reset
-* `blueutil` (`brew install blueutil`) for Bluetooth reset
-* `golangci-lint` (`brew install golangci-lint`) for local lint verification (`make verify`)
-
-## Development
+### Install via Homebrew
 
 ```bash
-# Show available Make targets
-make help
-
-# Run formatting, module verification, and golangci-lint
-make verify
-
-# Run unit tests with race detector
-make test
-
-# Build the reset-magic-trackpad binary
-make build
-
-# Install reset-magic-trackpad to GOBIN (defaults to $(go env GOPATH)/bin)
-make install
-
-# Install and load macOS launchd agent (USB reset every 3h when input is idle)
-make install-agent
-
-# Unload and remove macOS launchd agent
-make uninstall-agent
+brew install starry-s/tap/reset-magic-trackpad
 ```
+
+Run a reset anytime:
+
+```bash
+reset-magic-trackpad
+```
+
+```text
+INFO[2026-12-23 10:34:11] Resetting USB trackpad (05ac:0324)...
+INFO[2026-12-23 10:34:11] USB trackpad reset done
+```
+
+Or enable the idle-aware background schedule (resets USB every 3 hours only when input has been idle for 5s):
+
+```bash
+brew services start reset-magic-trackpad
+```
+
+## How It Works
+
+- **USB reset (`libusb_reset_device`)**: Matches Apple Magic Trackpad USB-C (`05ac:0324`) and Magic Trackpad 2 Lightning (`05ac:0265`) and sends a hardware USB port reset so macOS re-enumerates it cleanly (~0.2s, nearly imperceptible).
+- **Bluetooth reconnect (`blueutil`)**: Auto-detects paired Magic Trackpads across English and localized macOS names (including Chinese, Japanese, Korean, French, Spanish, Russian, etc.), disconnects, waits briefly, reconnects, and verifies connection state.
+- **Idle-aware scheduling (`IOHIDSystem`)**: Checks macOS `HIDIdleTime` before resetting so scheduled runs never interrupt you mid-drag or mid-click.
+- **Local only**: No network calls, no background telemetry, and no root privileges required for normal use.
 
 ## Usage
 
 ```bash
-# Default (all/full mode): reset USB and also reset Bluetooth if connected
-./reset-magic-trackpad
+# Default (all/full mode): reset USB, and also reset Bluetooth if connected
+reset-magic-trackpad
 
-# Auto mode: try USB first, only fall back to Bluetooth if no USB trackpad is found
-./reset-magic-trackpad -mode auto
+# Auto mode: try USB first; only fall back to Bluetooth if no USB trackpad is plugged in
+reset-magic-trackpad -mode auto
 
-# Force USB mode only
-./reset-magic-trackpad -mode usb
+# USB only
+reset-magic-trackpad -mode usb
 
-# Force Bluetooth mode only (auto-detects paired Magic Trackpad)
-./reset-magic-trackpad -mode bluetooth
-# or short alias
-./reset-magic-trackpad -mode bt
+# Bluetooth only (auto-detects paired Magic Trackpad)
+reset-magic-trackpad -mode bt
 
 # List detected Apple USB devices and paired Bluetooth Magic Trackpads
-./reset-magic-trackpad -list
-
-# Override USB Product ID (defaults to known Magic Trackpad PIDs: 0x0324, 0x0265)
-./reset-magic-trackpad -mode usb -pid 0x0324
-
-# Override Bluetooth MAC address (or set TRACKPAD_MAC env var)
-./reset-magic-trackpad -mode bt -mac xx-xx-xx-xx-xx-xx
+reset-magic-trackpad -list
 
 # Wait until keyboard/mouse/trackpad has been idle for 5s before resetting USB
-./reset-magic-trackpad -mode usb -wait-idle 5s -idle-timeout 10m -ignore-not-found
+reset-magic-trackpad -mode usb -wait-idle 5s -idle-timeout 10m -ignore-not-found
 
-# Enable debug logging (also supported via DEBUG=1)
-./reset-magic-trackpad -debug
+# Override USB Product ID or Bluetooth MAC address
+reset-magic-trackpad -mode usb -pid 0x0324
+reset-magic-trackpad -mode bt -mac xx-xx-xx-xx-xx-xx
+
+# Debug logging (also supported via DEBUG=1) and version info
+reset-magic-trackpad -debug
+reset-magic-trackpad -version
 ```
+
+### Flags
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `-mode` | `all` | Reset mode: `all` (`full`), `auto`, `usb`, or `bluetooth` (`bt`) |
+| `-list` | `false` | List detected Apple USB and/or paired Bluetooth trackpads without resetting |
+| `-pid` | auto | Override USB Product ID in hex or decimal (defaults to `0x0324`, `0x0265`) |
+| `-mac` | auto | Override Bluetooth MAC address (falls back to `TRACKPAD_MAC` env var or auto-detection) |
+| `-delay` | `1.5s` | Wait duration between Bluetooth disconnect and reconnect |
+| `-timeout` | `5s` | Timeout waiting for Bluetooth trackpad reconnection |
+| `-wait-idle` | `0s` | Wait until HID input has been idle for this duration before resetting |
+| `-idle-timeout` | `10m` | Maximum time to wait for idle when `-wait-idle` is set |
+| `-ignore-not-found` | `false` | Exit `0` when no USB trackpad is connected in `-mode usb` |
+| `-debug` | `false` | Enable debug logging (also enabled when `DEBUG` env var is set) |
+| `-version` | `false` | Print version information and exit |
 
 ## Scheduled USB Reset (macOS launchd)
 
-To prevent USB latency from building up over long sessions, you can install a native macOS `launchd` LaunchAgent that runs `-mode usb` every 3 hours and waits until input is idle before resetting:
+If you installed via Homebrew:
 
 ```bash
-# Install with defaults (every 3h / 10800s, waits for 5s idle, up to 10m timeout)
+brew services start reset-magic-trackpad
+brew services stop reset-magic-trackpad
+tail -f "$(brew --prefix)/var/log/reset-magic-trackpad.log"
+```
+
+If you built from source, use the included `launchd` LaunchAgent scripts:
+
+```bash
+# Install and load LaunchAgent (every 3h / 10800s, waits for 5s idle, 10m timeout)
 make install-agent
 
-# Or customize interval and idle settings
+# Customize interval and idle threshold
 INTERVAL_SECONDS=7200 MIN_IDLE=10s make install-agent
 
-# View logs
+# Check logs
 tail -f ~/Library/Logs/reset-magic-trackpad.log
 
-# Uninstall
+# Unload and remove LaunchAgent
 make uninstall-agent
 ```
+
+## Build from Source
+
+### Prerequisites
+
+* macOS
+* Go 1.21 or higher
+* `libusb` (`brew install libusb`) and `pkg-config` (`brew install pkg-config`)
+* `blueutil` (`brew install blueutil`) — optional, required only for Bluetooth reset
+* `golangci-lint` (`brew install golangci-lint`) — optional, for `make verify`
+
+### Commands
+
+```bash
+make help             # Show available targets
+make build            # Build ./reset-magic-trackpad
+make install          # Install reset-magic-trackpad to GOBIN
+make test             # Run unit tests with race detector
+make verify           # Run gofmt, go mod verify, and golangci-lint
+```
+
+## FAQ
+
+**Why does Bluetooth reset say it was skipped when my trackpad is plugged in via USB?**
+When an Apple Magic Trackpad is connected over USB, macOS switches it to USB HID mode and disconnects its Bluetooth link (even though System Settings still shows it as connected with battery status). In default `all` mode, once USB reset succeeds, Bluetooth reconnect is skipped cleanly instead of timing out.
+
+**How do I check if the background `launchd` agent has run?**
+Check `~/Library/Logs/reset-magic-trackpad.log` (or `$(brew --prefix)/var/log/reset-magic-trackpad.log` if using `brew services`), or run:
+```bash
+launchctl print "gui/$(id -u)/com.starry-s.reset-magic-trackpad" | grep -E "state|runs|last exit"
+```
+
+**What if USB reset fails with a permission or access error?**
+Make sure `libusb` is installed via Homebrew and the cable is firmly connected. On some macOS setups or USB hubs, resetting the device may require running with `sudo`.
 
 ## Project Layout
 
 ```text
 .
-├── main.go                          # Entry point calling pkg/cmd
-├── Makefile                         # Common build/test/verify/help targets
-├── .golangci.yml                    # golangci-lint v2 configuration
+├── main.go                              # Entry point calling pkg/cmd
+├── Makefile                             # Common build/install/test/verify/agent targets
+├── .golangci.yml                        # golangci-lint v2 configuration
+├── packaging/
+│   └── homebrew/
+│       └── reset-magic-trackpad.template.rb  # Homebrew Formula template (with brew services)
 ├── pkg/
-│   ├── cmd/                         # CLI flags and mode orchestration
-│   ├── usb/                         # USB reset and Apple device enumeration (gousb/libusb)
-│   ├── bluetooth/                   # Bluetooth reconnect via blueutil (os/exec)
-│   └── util/                        # Shared logging and parsing helpers
+│   ├── cmd/                             # CLI flags and mode orchestration
+│   ├── usb/                             # USB reset and Apple device enumeration (gousb/libusb)
+│   ├── bluetooth/                       # Bluetooth reconnect via blueutil (os/exec)
+│   ├── util/                            # Logging, parsing, and macOS HID idle detection
+│   └── version/                         # Build-time version metadata
 └── scripts/
-    ├── build.sh                     # Build script
-    ├── install.sh                   # Install script (go install to GOBIN)
-    ├── install-launchd.sh           # Install macOS launchd LaunchAgent (every 3h when idle)
-    ├── uninstall-launchd.sh         # Remove macOS launchd LaunchAgent
-    ├── test.sh                      # Unit test script
-    ├── verify.sh                    # Format, module, and lint verification script
-    └── reset-bluetooth-trackpad.sh  # Standalone Bluetooth reconnect shell script
+    ├── build.sh                         # Build script (injects version ldflags)
+    ├── install.sh                       # Install script (go install to GOBIN)
+    ├── install-launchd.sh               # Install macOS launchd LaunchAgent
+    ├── uninstall-launchd.sh             # Remove macOS launchd LaunchAgent
+    ├── test.sh                          # Unit test script
+    ├── verify.sh                        # Format, module, and lint verification script
+    └── reset-bluetooth-trackpad.sh      # Standalone Bluetooth reconnect shell script
 ```
 
 ## License

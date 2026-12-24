@@ -46,6 +46,16 @@ func TestParseFlags(t *testing.T) {
 	}
 }
 
+func TestParseFlagsVersion(t *testing.T) {
+	opts, err := parseFlags([]string{"-version"})
+	if err != nil {
+		t.Fatalf("parseFlags(-version) unexpected error: %v", err)
+	}
+	if !opts.showVersion {
+		t.Error("expected showVersion to be true")
+	}
+}
+
 func TestParseFlagsDefaultMode(t *testing.T) {
 	opts, err := parseFlags(nil)
 	if err != nil {

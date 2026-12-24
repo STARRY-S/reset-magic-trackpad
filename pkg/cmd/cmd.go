@@ -15,6 +15,7 @@ import (
 	"github.com/STARRY-S/reset-magic-trackpad/pkg/bluetooth"
 	"github.com/STARRY-S/reset-magic-trackpad/pkg/usb"
 	"github.com/STARRY-S/reset-magic-trackpad/pkg/util"
+	"github.com/STARRY-S/reset-magic-trackpad/pkg/version"
 	"github.com/google/gousb"
 	"github.com/sirupsen/logrus"
 )
@@ -40,6 +41,7 @@ type options struct {
 	waitIdle       time.Duration
 	idleTimeout    time.Duration
 	ignoreNotFound bool
+	showVersion    bool
 }
 
 // Execute parses CLI flags, runs the requested operation, and returns an exit code.
@@ -51,6 +53,11 @@ func Execute(args []string) int {
 		}
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 2
+	}
+
+	if opts.showVersion {
+		fmt.Println(version.String())
+		return 0
 	}
 
 	util.InitLogger(opts.debug)
@@ -84,6 +91,7 @@ func parseFlags(args []string) (options, error) {
 	fs.DurationVar(&opts.waitIdle, "wait-idle", 0, "Wait until keyboard/mouse/trackpad input has been idle for this duration before resetting (e.g. 5s)")
 	fs.DurationVar(&opts.idleTimeout, "idle-timeout", defaultIdleTimeout, "Maximum time to wait for system idle when -wait-idle is set")
 	fs.BoolVar(&opts.ignoreNotFound, "ignore-not-found", false, "Exit 0 without error when no USB trackpad is connected in -mode usb")
+	fs.BoolVar(&opts.showVersion, "version", false, "Print version information and exit")
 
 	if err := fs.Parse(args); err != nil {
 		return opts, err
