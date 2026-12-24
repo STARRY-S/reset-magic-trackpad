@@ -1,7 +1,7 @@
 ## Reset Apple Magic Trackpad
 
 [![Go CI](https://github.com/STARRY-S/reset-magic-trackpad/actions/workflows/ci.yml/badge.svg)](https://github.com/STARRY-S/reset-magic-trackpad/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/STARRY-S/reset-magic-trackpad)](https://github.com/STARRY-S/reset-magic-trackpad/releases)
+[![Latest Release](https://img.shields.io/github/v/release/STARRY-S/reset-magic-trackpad?include_prereleases&color=blue)](https://github.com/STARRY-S/reset-magic-trackpad/releases)
 [![License: MIT](https://img.shields.io/github/license/STARRY-S/reset-magic-trackpad)](LICENSE)
 
 Fix Apple Magic Trackpad USB and Bluetooth input lag on macOS without physically unplugging the cable.
