@@ -5,7 +5,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 LABEL="${LABEL:-com.starry-s.reset-magic-trackpad}"
-INTERVAL_SECONDS="${INTERVAL_SECONDS:-10800}" # 3 hours
+CHECK_INTERVAL_SECONDS="${CHECK_INTERVAL_SECONDS:-60}" # Poll every 60s; exits in ~1ms when not due
+MIN_INTERVAL="${MIN_INTERVAL:-1h}"                     # Minimum real-time interval between resets
 MIN_IDLE="${MIN_IDLE:-5s}"
 IDLE_TIMEOUT="${IDLE_TIMEOUT:-10m}"
 
@@ -37,6 +38,9 @@ cat > "${PLIST_PATH}" <<EOF
     <string>${BIN_PATH}</string>
     <string>-mode</string>
     <string>usb</string>
+    <string>-min-interval</string>
+    <string>${MIN_INTERVAL}</string>
+    <string>-reset-on-wake</string>
     <string>-wait-idle</string>
     <string>${MIN_IDLE}</string>
     <string>-idle-timeout</string>
@@ -44,7 +48,7 @@ cat > "${PLIST_PATH}" <<EOF
     <string>-ignore-not-found</string>
   </array>
   <key>StartInterval</key>
-  <integer>${INTERVAL_SECONDS}</integer>
+  <integer>${CHECK_INTERVAL_SECONDS}</integer>
   <key>RunAtLoad</key>
   <false/>
   <key>ProcessType</key>
@@ -66,6 +70,6 @@ launchctl bootstrap "gui/${UID_NUM}" "${PLIST_PATH}"
 echo "[INFO] Installed and loaded LaunchAgent: ${LABEL}"
 echo "[INFO] Plist:    ${PLIST_PATH}"
 echo "[INFO] Binary:   ${BIN_PATH}"
-echo "[INFO] Schedule: every ${INTERVAL_SECONDS}s (waits for ${MIN_IDLE} idle, timeout ${IDLE_TIMEOUT})"
+echo "[INFO] Schedule: check every ${CHECK_INTERVAL_SECONDS}s (reset on wake or every ${MIN_INTERVAL} wall-clock, waits for ${MIN_IDLE} idle)"
 echo "[INFO] Logs:     ${LOG_PATH}"
 echo "[INFO] Trigger manually anytime with: launchctl kickstart -k gui/${UID_NUM}/${LABEL}"

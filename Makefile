@@ -8,7 +8,7 @@ build: ## Build the reset-magic-trackpad binary
 install: ## Install reset-magic-trackpad to GOBIN
 	@./scripts/install.sh
 
-install-agent: ## Install and load macOS launchd agent (USB reset every 3h when idle)
+install-agent: ## Install and load macOS launchd agent (USB reset on wake or every 1h when idle)
 	@./scripts/install-launchd.sh
 
 uninstall-agent: ## Unload and remove macOS launchd agent

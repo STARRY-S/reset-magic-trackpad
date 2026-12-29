@@ -20,6 +20,9 @@ func TestParseFlags(t *testing.T) {
 		"-wait-idle", "5s",
 		"-idle-timeout", "3m",
 		"-ignore-not-found",
+		"-min-interval", "3h",
+		"-reset-on-wake",
+		"-state-file", "/tmp/trackpad-state.json",
 		"-debug",
 		"-list",
 	})
@@ -40,6 +43,9 @@ func TestParseFlags(t *testing.T) {
 	}
 	if opts.waitIdle != 5*time.Second || opts.idleTimeout != 3*time.Minute || !opts.ignoreNotFound {
 		t.Errorf("idle opts = (%v, %v, %v), want (5s, 3m, true)", opts.waitIdle, opts.idleTimeout, opts.ignoreNotFound)
+	}
+	if opts.minInterval != 3*time.Hour || !opts.resetOnWake || opts.stateFile != "/tmp/trackpad-state.json" {
+		t.Errorf("schedule opts = (%v, %v, %q), want (3h, true, /tmp/trackpad-state.json)", opts.minInterval, opts.resetOnWake, opts.stateFile)
 	}
 	if !opts.debug || !opts.listAll {
 		t.Errorf("debug=%v listAll=%v, want both true", opts.debug, opts.listAll)

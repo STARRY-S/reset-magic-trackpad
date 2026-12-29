@@ -27,18 +27,20 @@ INFO[2026-12-23 10:34:11] Resetting USB trackpad (05ac:0324)...
 INFO[2026-12-23 10:34:11] USB trackpad reset done
 ```
 
-Or enable the idle-aware background schedule (resets USB every 3 hours only when input has been idle for 5s):
+Or enable automatic USB reset in the background:
 
 ```bash
 brew services start reset-magic-trackpad
 ```
 
+This runs via macOS `launchd` (no always-on background process). Every 60 seconds, it checks whether your Mac just woke from sleep or whether 1 hour has passed since the last reset. If so, it waits until your keyboard and trackpad are idle for 5 seconds, then resets USB.
+
 ## How It Works
 
-- **USB reset (`libusb_reset_device`)**: Matches Apple Magic Trackpad USB-C (`05ac:0324`) and Magic Trackpad 2 Lightning (`05ac:0265`) and sends a hardware USB port reset so macOS re-enumerates it cleanly (~0.2s, nearly imperceptible).
-- **Bluetooth reconnect (`blueutil`)**: Auto-detects paired Magic Trackpads across English and localized macOS names (including Chinese, Japanese, Korean, French, Spanish, Russian, etc.), disconnects, waits briefly, reconnects, and verifies connection state.
-- **Idle-aware scheduling (`IOHIDSystem`)**: Checks macOS `HIDIdleTime` before resetting so scheduled runs never interrupt you mid-drag or mid-click.
-- **Local only**: No network calls, no background telemetry, and no root privileges required for normal use.
+- **USB reset (`libusb_reset_device`)**: Finds Apple Magic Trackpad USB-C (`05ac:0324`) and Magic Trackpad 2 Lightning (`05ac:0265`), then resets the USB port so macOS reconnects it cleanly (~0.2s, barely noticeable).
+- **Bluetooth reconnect (`blueutil`)**: Automatically finds paired Magic Trackpads (supporting English and localized macOS names such as Chinese, Japanese, Korean, French, Spanish, and Russian), disconnects, waits briefly, reconnects, and checks the connection.
+- **Auto reset on wake & timer (`kern.waketime` + `IOHIDSystem`)**: Runs through `launchd` with no long-running process (0 MB memory when idle). Checks every 60s and only resets after your Mac wakes from sleep or after 1 hour has passed. It waits until input is idle before resetting so it does not interrupt your work.
+- **Local only**: No network access, no tracking, and no `sudo` needed for normal use.
 
 ## Usage
 
@@ -58,8 +60,8 @@ reset-magic-trackpad -mode bt
 # List detected Apple USB devices and paired Bluetooth Magic Trackpads
 reset-magic-trackpad -list
 
-# Wait until keyboard/mouse/trackpad has been idle for 5s before resetting USB
-reset-magic-trackpad -mode usb -wait-idle 5s -idle-timeout 10m -ignore-not-found
+# Scheduled USB reset: reset after wake from sleep or every 1h, once input is idle for 5s
+reset-magic-trackpad -mode usb -min-interval 1h -reset-on-wake -wait-idle 5s -idle-timeout 10m -ignore-not-found
 
 # Override USB Product ID or Bluetooth MAC address
 reset-magic-trackpad -mode usb -pid 0x0324
@@ -82,6 +84,9 @@ reset-magic-trackpad -version
 | `-timeout` | `5s` | Timeout waiting for Bluetooth trackpad reconnection |
 | `-wait-idle` | `0s` | Wait until HID input has been idle for this duration before resetting |
 | `-idle-timeout` | `10m` | Maximum time to wait for idle when `-wait-idle` is set |
+| `-min-interval` | `0s` | Minimum real time between scheduled resets (e.g. `1h`); skips if not due yet |
+| `-reset-on-wake` | `false` | Reset automatically after macOS wakes from sleep (`kern.waketime`) |
+| `-state-file` | cache dir | Path to scheduled reset state JSON (`~/Library/Caches/reset-magic-trackpad/state.json`) |
 | `-ignore-not-found` | `false` | Exit `0` when no USB trackpad is connected in `-mode usb` |
 | `-debug` | `false` | Enable debug logging (also enabled when `DEBUG` env var is set) |
 | `-version` | `false` | Print version information and exit |
@@ -99,11 +104,11 @@ tail -f "$(brew --prefix)/var/log/reset-magic-trackpad.log"
 If you built from source, use the included `launchd` LaunchAgent scripts:
 
 ```bash
-# Install and load LaunchAgent (every 3h / 10800s, waits for 5s idle, 10m timeout)
+# Install and load LaunchAgent (checks every 60s; resets after wake or every 1h when idle for 5s)
 make install-agent
 
-# Customize interval and idle threshold
-INTERVAL_SECONDS=7200 MIN_IDLE=10s make install-agent
+# Customize reset interval and idle wait time
+MIN_INTERVAL=30m MIN_IDLE=10s make install-agent
 
 # Check logs
 tail -f ~/Library/Logs/reset-magic-trackpad.log

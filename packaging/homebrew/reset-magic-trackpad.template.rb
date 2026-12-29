@@ -20,7 +20,6 @@ class ResetMagicTrackpad < Formula
 
   def install
     ldflags = %W[
-      -s -w
       -X github.com/STARRY-S/reset-magic-trackpad/pkg/version.Version=v#{version}
       -X github.com/STARRY-S/reset-magic-trackpad/pkg/version.Commit=homebrew
       -X github.com/STARRY-S/reset-magic-trackpad/pkg/version.Date=#{time.utc.iso8601}
@@ -32,12 +31,14 @@ class ResetMagicTrackpad < Formula
     run [
       opt_bin/"reset-magic-trackpad",
       "-mode", "usb",
+      "-min-interval", "1h",
+      "-reset-on-wake",
       "-wait-idle", "5s",
       "-idle-timeout", "10m",
       "-ignore-not-found",
     ]
     run_type :interval
-    interval 10800
+    interval 60
     process_type :background
     log_path var/"log/reset-magic-trackpad.log"
     error_log_path var/"log/reset-magic-trackpad.log"

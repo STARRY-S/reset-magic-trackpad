@@ -41,6 +41,9 @@ type options struct {
 	waitIdle       time.Duration
 	idleTimeout    time.Duration
 	ignoreNotFound bool
+	minInterval    time.Duration
+	resetOnWake    bool
+	stateFile      string
 	showVersion    bool
 }
 
@@ -91,6 +94,9 @@ func parseFlags(args []string) (options, error) {
 	fs.DurationVar(&opts.waitIdle, "wait-idle", 0, "Wait until keyboard/mouse/trackpad input has been idle for this duration before resetting (e.g. 5s)")
 	fs.DurationVar(&opts.idleTimeout, "idle-timeout", defaultIdleTimeout, "Maximum time to wait for system idle when -wait-idle is set")
 	fs.BoolVar(&opts.ignoreNotFound, "ignore-not-found", false, "Exit 0 without error when no USB trackpad is connected in -mode usb")
+	fs.DurationVar(&opts.minInterval, "min-interval", 0, "Minimum real time between scheduled resets (e.g. 1h); skips if not due")
+	fs.BoolVar(&opts.resetOnWake, "reset-on-wake", false, "Trigger a scheduled reset when macOS has woken from sleep since the last handled wake")
+	fs.StringVar(&opts.stateFile, "state-file", "", "Path to scheduled reset state file (defaults to ~/Library/Caches/reset-magic-trackpad/state.json)")
 	fs.BoolVar(&opts.showVersion, "version", false, "Print version information and exit")
 
 	if err := fs.Parse(args); err != nil {
@@ -139,6 +145,42 @@ func run(ctx context.Context, opts options) error {
 		return runList(ctx, opts)
 	}
 
+	scheduled := opts.minInterval > 0 || opts.resetOnWake
+	var (
+		statePath string
+		wakeTime  time.Time
+		reason    string
+	)
+	if scheduled {
+		var err error
+		statePath, err = resolveStatePath(opts.stateFile)
+		if err != nil {
+			return err
+		}
+
+		st, err := util.LoadResetState(statePath)
+		if err != nil {
+			logrus.Warnf("Failed to load reset state (%v); proceeding with empty state", err)
+		}
+
+		if opts.resetOnWake {
+			wt, wakeErr := util.GetLastWakeTime()
+			if wakeErr != nil {
+				logrus.Warnf("Failed to check system wake time: %v", wakeErr)
+			} else {
+				wakeTime = wt
+			}
+		}
+
+		var shouldRun bool
+		shouldRun, reason = util.ShouldReset(st, time.Now(), wakeTime, opts.minInterval, opts.resetOnWake)
+		if !shouldRun {
+			logrus.Debug("Scheduled reset not due yet; skipping")
+			return nil
+		}
+		logrus.Debugf("Scheduled reset due: %s", reason)
+	}
+
 	usbOpts := usb.Options{
 		ProductID:    opts.pid,
 		HasProductID: opts.hasPID,
@@ -149,68 +191,109 @@ func run(ctx context.Context, opts options) error {
 		ConnectTimeout: opts.connectTimeout,
 	}
 
+	performed, err := executeReset(ctx, opts, usbOpts, btOpts, reason)
+	if err != nil {
+		return err
+	}
+
+	if scheduled && performed {
+		newState := util.ResetState{
+			LastResetAt:       time.Now(),
+			LastWakeHandledAt: wakeTime,
+		}
+		if saveErr := util.SaveResetState(statePath, newState); saveErr != nil {
+			logrus.Warnf("Failed to save reset state to %s: %v", statePath, saveErr)
+		}
+	}
+
+	return nil
+}
+
+func resolveStatePath(override string) (string, error) {
+	if s := strings.TrimSpace(override); s != "" {
+		return s, nil
+	}
+	return util.DefaultStateFilePath()
+}
+
+func executeReset(ctx context.Context, opts options, usbOpts usb.Options, btOpts bluetooth.Options, reason string) (bool, error) {
 	switch opts.mode {
 	case modeUSB:
-		if opts.waitIdle > 0 {
+		if opts.waitIdle > 0 || opts.ignoreNotFound {
 			found, err := usb.HasMatchingDevice(usbOpts)
 			if err != nil {
-				return err
+				return false, err
 			}
 			if !found {
 				if opts.ignoreNotFound {
 					logrus.Debug("No USB trackpad found; skipping")
-					return nil
+					return false, nil
 				}
-				return fmt.Errorf("%w; check the cable connection or run with -list", usb.ErrNoDeviceFound)
+				return false, fmt.Errorf("%w; check the cable connection or run with -list", usb.ErrNoDeviceFound)
 			}
 		}
 
 		if ok, err := waitIfConfigured(ctx, opts); err != nil || !ok {
-			return err
+			return false, err
+		}
+
+		if reason != "" {
+			logrus.Infof("Scheduled reset triggered (%s)", reason)
 		}
 
 		err := usb.Reset(usbOpts)
 		if errors.Is(err, usb.ErrNoDeviceFound) {
 			if opts.ignoreNotFound {
 				logrus.Debug("No USB trackpad found; skipping")
-				return nil
+				return false, nil
 			}
-			return fmt.Errorf("%w; check the cable connection or run with -list", err)
+			return false, fmt.Errorf("%w; check the cable connection or run with -list", err)
 		}
-		return err
+		return err == nil, err
 
 	case modeBluetooth:
 		if ok, err := waitIfConfigured(ctx, opts); err != nil || !ok {
-			return err
+			return false, err
 		}
-		return bluetooth.Reset(ctx, btOpts)
+		if reason != "" {
+			logrus.Infof("Scheduled reset triggered (%s)", reason)
+		}
+		err := bluetooth.Reset(ctx, btOpts)
+		return err == nil, err
 
 	case modeAuto:
 		if ok, err := waitIfConfigured(ctx, opts); err != nil || !ok {
-			return err
+			return false, err
+		}
+		if reason != "" {
+			logrus.Infof("Scheduled reset triggered (%s)", reason)
 		}
 		err := usb.Reset(usbOpts)
 		if err == nil {
-			return nil
+			return true, nil
 		}
 		if !errors.Is(err, usb.ErrNoDeviceFound) {
-			return err
+			return false, err
 		}
 
 		logrus.Info("No USB trackpad found, falling back to Bluetooth")
 		if btErr := bluetooth.Reset(ctx, btOpts); btErr != nil {
-			return fmt.Errorf("USB trackpad not found and Bluetooth reset failed: %w", btErr)
+			return false, fmt.Errorf("USB trackpad not found and Bluetooth reset failed: %w", btErr)
 		}
-		return nil
+		return true, nil
 
 	case modeAll:
 		if ok, err := waitIfConfigured(ctx, opts); err != nil || !ok {
-			return err
+			return false, err
 		}
-		return runFullReset(ctx, usbOpts, btOpts)
+		if reason != "" {
+			logrus.Infof("Scheduled reset triggered (%s)", reason)
+		}
+		err := runFullReset(ctx, usbOpts, btOpts)
+		return err == nil, err
 
 	default:
-		return fmt.Errorf("unsupported mode: %s", opts.mode)
+		return false, fmt.Errorf("unsupported mode: %s", opts.mode)
 	}
 }
 
